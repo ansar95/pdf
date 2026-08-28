@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Tools - Cleaner & Converter</title>
+    <!-- PDF Cleaning -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <!-- ZIP -->
+    <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+    <!-- PDF Text Extraction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Excel Generation -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #e2e8f0;
+            padding: 20px;
+        }
+
+        .container {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 32px;
+            max-width: 720px;
+            width: 100%;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
+        }
+
+        /* Header */
+        .header { text-align: center; margin-bottom: 24px; }
+        .header .icon { font-size: 44px; margin-bottom: 8px; }
+        .header h1 { font-size: 22px; font-weight: 700; color: #f1f5f9; margin-bottom: 6px; }
+        .header p { font-size: 13px; color: #94a3b8; line-height: 1.5; }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 24px;
+            background: #0f172a;
+            border-radius: 12px;
+            padding: 4px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 12px 8px;
+            border: none;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: transparent;
+            color: #64748b;
+        }
+
+        .tab-btn:hover { color: #cbd5e1; }
+
+        .tab-btn.active {
+            background: #334155;
+            color: #f1f5f9;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+
+        .tab-btn.active[data-tab="clean"] { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; }
+        .tab-btn.active[data-tab="excel"] { background: linear-gradient(135deg, #22c55e, #16a34a); color: white; }
+        .tab-btn.active[data-tab="word"]  { background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: white; }
+
+        /* Tab description */
+        .tab-desc {
+            text-align: center;
+            font-size: 12px;
+            color: #64748b;
+            margin-bottom: 20px;
+            padding: 10px 16px;
+            background: rgba(15,23,42,0.5);
+            border-radius: 8px;
+            display: none;
+        }
+        .tab-desc.show { display: block; }
+
+        /* Upload Area */
+        .upload-area {
+            border: 2px dashed #475569;
+            border-radius: 12px;
+            padding: 40px 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #0f172a;
+            margin-bottom: 20px;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #3b82f6;
+            background: rgba(59,130,246,0.05);
+        }
+        .upload-area .upload-icon { font-size: 40px; margin-bottom: 8px; }
+        .upload-area h3 { font-size: 15px; color: #cbd5e1; margin-bottom: 6px; }
+        .upload-area p { font-size: 12px; color: #64748b; }
+        .upload-area input[type="file"] { display: none; }
+
+        /* File List */
+        .file-list-section { display: none; margin-bottom: 20px; }
+        .file-list-section.show { display: block; }
+
+        .file-list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .file-list-header h3 { font-size: 13px; color: #94a3b8; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+
+        .file-count-badge {
+            background: #334155;
+            color: #cbd5e1;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 20px;
+        }
+
+        .clear-all-btn {
+            background: none; border: 1px solid #475569; color: #94a3b8;
+            font-size: 11px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+            transition: all 0.2s;
+        }
+        .clear-all-btn:hover { border-color: #ef4444; color: #f87171; }
+
+        .file-list {
+            max-height: 260px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-right: 4px;
+        }
+        .file-list::-webkit-scrollbar { width: 4px; }
+        .file-list::-webkit-scrollbar-track { background: #0f172a; border-radius: 4px; }
+        .file-list::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+
+        .file-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 10px 14px;
+            transition: border-color 0.3s;
+        }
+        .file-item.processing { border-color: #3b82f6; }
+        .file-item.done { border-color: #22c55e; }
+        .file-item.error { border-color: #ef4444; }
+
+        .file-item .fi-icon { font-size: 20px; flex-shrink: 0; }
+        .file-item .fi-details { flex: 1; min-width: 0; }
+        .file-item .fi-name {
+            font-size: 12px; font-weight: 600; color: #e2e8f0;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .file-item .fi-meta { font-size: 11px; color: #64748b; margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+        .fi-status { font-size: 11px; font-weight: 600; }
+        .fi-status.pending { color: #64748b; }
+        .fi-status.cleaning { color: #3b82f6; }
+        .fi-status.success { color: #4ade80; }
+        .fi-status.err { color: #f87171; }
+
+        .file-item .fi-actions { display: flex; gap: 4px; flex-shrink: 0; }
+        .fi-act-btn {
+            background: none; border: 1px solid #334155; color: #94a3b8;
+            width: 28px; height: 28px; border-radius: 6px; cursor: pointer;
+            font-size: 12px; display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s;
+        }
+        .fi-act-btn:hover { border-color: #64748b; color: #e2e8f0; }
+        .fi-act-btn.dl-btn { display: none; }
+        .file-item.done .fi-act-btn.dl-btn { display: flex; border-color: #22c55e; color: #4ade80; }
+        .fi-act-btn.rm-btn:hover { border-color: #ef4444; color: #f87171; }
+
+        .fi-progress { height: 2px; background: #1e293b; border-radius: 2px; margin-top: 4px; overflow: hidden; display: none; }
+        .file-item.processing .fi-progress { display: block; }
+        .fi-progress-bar { height: 100%; background: linear-gradient(90deg, #3b82f6, #8b5cf6); border-radius: 2px; width: 0%; transition: width 0.3s; }
+
+        /* Buttons */
+        .btn-group { display: flex; gap: 8px; }
+        .btn {
+            flex: 1; padding: 12px 20px; border: none; border-radius: 10px;
+            font-size: 14px; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; display: flex; align-items: center;
+            justify-content: center; gap: 6px;
+        }
+        .btn:hover:not(:disabled) { transform: translateY(-1px); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+
+        .btn-blue { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; }
+        .btn-blue:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(59,130,246,0.4); }
+        .btn-green { background: linear-gradient(135deg, #22c55e, #16a34a); color: white; }
+        .btn-green:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(34,197,94,0.4); }
+        .btn-purple { background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: white; }
+        .btn-purple:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(139,92,246,0.4); }
+        .btn-outline {
+            background: transparent; border: 1px solid #475569; color: #cbd5e1;
+        }
+
+        /* Overall Progress */
+        .overall-progress { display: none; margin-top: 14px; }
+        .overall-progress.show { display: block; }
+        .op-text { font-size: 12px; color: #94a3b8; text-align: center; margin-bottom: 6px; }
+        .op-bar-wrap { background: #0f172a; border-radius: 6px; height: 5px; overflow: hidden; }
+        .op-bar { height: 100%; background: linear-gradient(90deg, #3b82f6, #8b5cf6); border-radius: 6px; width: 0%; transition: width 0.4s; }
+
+        /* Summary */
+        .summary-section { display: none; margin-top: 18px; }
+        .summary-section.show { display: block; }
+        .summary-card {
+            background: rgba(34,197,94,0.08);
+            border: 1px solid rgba(34,197,94,0.25);
+            border-radius: 10px;
+            padding: 16px 18px;
+        }
+        .summary-card h3 { color: #4ade80; font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+        .summary-stats { display: flex; gap: 12px; flex-wrap: wrap; }
+        .summary-stat { flex: 1; min-width: 80px; text-align: center; padding: 6px; }
+        .summary-stat .sv { font-size: 18px; font-weight: 700; color: #f1f5f9; }
+        .summary-stat .sl { font-size: 10px; color: #64748b; margin-top: 2px; }
+
+        .dl-all-btn { margin-top: 14px; }
+
+        /* Editor */
+        .editor-section {
+            display: none; flex-direction: column; background: #0f172a; border: 1px solid #334155;
+            border-radius: 8px; overflow: hidden; margin-top: 15px; margin-bottom: 15px;
+        }
+        .editor-section.show { display: flex; }
+        .editor-toolbar {
+            padding: 10px; background: #1e293b; border-bottom: 1px solid #334155;
+            display: flex; gap: 8px; align-items: center; overflow-x: auto;
+        }
+        .editor-toolbar .divider { width: 1px; background: #334155; height: 24px; margin: 0 4px; }
+        .editor-toolbar input[type="color"] { border: none; background: none; width: 30px; height: 30px; cursor: pointer; padding: 0; }
+        .editor-toolbar input[type="range"] { width: 80px; }
+        .editor-toolbar .btn-outline.active { background: #334155; color: #fff; }
+        .editor-toolbar span { color: #cbd5e1; font-size: 13px; font-weight: bold; min-width: 40px; text-align: center; }
+        .editor-canvas-container {
+            position: relative; overflow: auto; background: #0b1120; padding: 20px;
+            text-align: center; max-height: 75vh; min-height: 400px;
+        }
+        .editor-canvas-container canvas { box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+
+        /* Editor Text Annotations */
+        .text-annot-box { position: absolute; z-index: 50; display: inline-block; }
+        .text-annot-header {
+            display: none; background: #334155; padding: 2px 6px; border-radius: 4px 4px 0 0;
+            justify-content: space-between; align-items: center; user-select: none; gap: 10px;
+        }
+        .text-annot-box:hover .text-annot-header, .text-annot-box:focus-within .text-annot-header { display: flex; }
+        .text-annot-header span { cursor: pointer; font-size: 14px; color: #cbd5e1; }
+        .text-annot-header .drag-btn { cursor: move; }
+        .text-annot-header .del-btn:hover { color: #f87171; }
+        .text-annot-content {
+            outline: 2px dashed transparent; min-width: 10px; min-height: 10px;
+            white-space: pre-wrap; line-height: 1; font-family: Arial, sans-serif;
+            padding: 0; margin: 0; margin-top: 0.15em; cursor: text;
+        }
+        .text-annot-box:hover .text-annot-content, .text-annot-box:focus-within .text-annot-content {
+            outline-color: #3b82f6; background: rgba(255,255,255,0.9);
+        }
+
+        /* PDF Text Layer (For editing original text) */
+        .pdf-text-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+        .text-layer-item { position: absolute; color: transparent; cursor: pointer; white-space: pre; }
+        .pdf-text-layer.active .text-layer-item {
+            pointer-events: auto;
+            outline: 1px dashed rgba(59, 130, 246, 0.5);
+            background: rgba(59, 130, 246, 0.05);
+        }
+        .pdf-text-layer.active .text-layer-item:hover {
+            outline: 2px dashed #3b82f6;
+            background: rgba(59, 130, 246, 0.2);
+        }
+
+        /* Error */
+        .error-msg {
+            display: none; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+            border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; font-size: 12px; color: #fca5a5;
+        }
+        .error-msg.show { display: block; }
+
+        /* Footer */
+        .footer { text-align: center; margin-top: 20px; font-size: 11px; color: #475569; }
+
+        @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.5; } }
+        .anim-pulse { animation: pulse 1.5s infinite; }
+
+        @media (max-width: 480px) {
+            .container { padding: 20px; }
+            .upload-area { padding: 28px 14px; }
+            .header h1 { font-size: 18px; }
+            .btn-group { flex-direction: column; }
+            .tabs { flex-wrap: wrap; }
+            .tab-btn { font-size: 12px; padding: 10px 6px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">📄</div>
+            <h1>PDF Cleaner & Converter</h1>
+            <p>Alat utilitas PDF khusus untuk SIMRS & e-Klaim BPJS</p>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="clean">🧹 Bersihkan PDF</button>
+            <button class="tab-btn" data-tab="excel">📊 PDF ke Excel</button>
+            <button class="tab-btn" data-tab="word">📝 PDF ke Word</button>
+            <button class="tab-btn" data-tab="edit">✏️ Edit PDF</button>
+        </div>
+
+        <!-- Tab Descriptions -->
+        <div class="tab-desc show" id="descClean">Hapus OpenAction, URI, JavaScript dari PDF agar lolos upload e-Klaim BPJS.</div>
+        <div class="tab-desc" id="descExcel">Ekstrak teks & tabel dari PDF ke file Excel (.xlsx).</div>
+        <div class="tab-desc" id="descWord">Konversi isi PDF menjadi dokumen Word (.docx).</div>
+        <div class="tab-desc" id="descEdit">Tambah teks, coretan, atau tanda tangan ke dalam file PDF.</div>
+
+        <!-- Upload Area -->
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📄</div>
+            <h3>Drag & Drop file PDF di sini</h3>
+            <p>atau klik untuk memilih file (bisa banyak file)</p>
+            <input type="file" id="fileInput" accept=".pdf" multiple>
+        </div>
+
+        <!-- Error -->
+        <div class="error-msg" id="errorMsg"></div>
+
+        <!-- Editor Section -->
+        <div class="editor-section" id="editorSection">
+            <div class="editor-toolbar">
+                <button class="btn btn-outline active" id="edPenBtn">🖊️ Pen</button>
+                <button class="btn btn-outline" id="edTextBtn">T Teks Baru</button>
+                <button class="btn btn-outline" id="edEditOrigBtn" title="Klik teks asli PDF untuk mengubahnya">📝 Ubah Teks Asli</button>
+                <button class="btn btn-outline" id="edEraserBtn" title="Gunakan untuk menghapus teks asli PDF seperti Tipe-X">🤍 Tipe-X</button>
+                <div class="divider"></div>
+                <select id="edFontFamily" title="Pilih Jenis Huruf" class="btn btn-outline" style="padding:4px; font-size:12px; height: 26px;">
+                    <option value="Arial, sans-serif">Arial / Sans</option>
+                    <option value="'Times New Roman', serif">Times / Serif</option>
+                    <option value="'Courier New', monospace">Courier / Mono</option>
+                </select>
+                <div class="divider"></div>
+                <span style="font-size:12px; color:#cbd5e1; margin-right:-5px;">Warna:</span>
+                <input type="color" id="edColor" value="#cc0000" title="Pilih Warna Teks/Coretan">
+                <span style="font-size:12px; color:#cbd5e1; margin-right:-5px; margin-left:5px;">Ukuran:</span>
+                <input type="range" id="edSize" min="1" max="10" value="3" title="Ukuran/Tebal">
+                <div class="divider"></div>
+                <button class="btn btn-outline" id="edClearBtn" style="color:#d93025;border-color:#d93025">🗑️ Reset Hal.</button>
+                <div style="flex-grow:1"></div>
+                <button class="btn btn-blue" id="edSaveBtn">💾 Simpan PDF</button>
+                <button class="btn btn-outline" id="edCloseBtn">❌ Tutup</button>
+            </div>
+            <div class="editor-canvas-container" id="edContainer">
+                <!-- Canvases will be generated here -->
+            </div>
+        </div>
+
+        <!-- File List -->
+        <div class="file-list-section" id="fileListSection">
+            <div class="file-list-header">
+                <h3>File dipilih <span class="file-count-badge" id="fileCountBadge">0</span></h3>
+                <button class="clear-all-btn" id="clearAllBtn">Hapus Semua</button>
+            </div>
+            <div class="file-list" id="fileList"></div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="btn-group" id="btnGroup">
+            <button class="btn btn-outline" id="addMoreBtn" style="display:none;">➕ Tambah</button>
+            <button class="btn btn-blue" id="actionBtn" disabled>🧹 Bersihkan Semua PDF</button>
+        </div>
+
+        <!-- Overall Progress -->
+        <div class="overall-progress" id="overallProgress">
+            <div class="op-text" id="opText">Memproses...</div>
+            <div class="op-bar-wrap"><div class="op-bar" id="opBar"></div></div>
+        </div>
+
+        <!-- Summary -->
+        <div class="summary-section" id="summarySection">
+            <div class="summary-card">
+                <h3 id="summaryTitle">✅ Selesai!</h3>
+                <div class="summary-stats">
+                    <div class="summary-stat"><div class="sv" id="sumTotal">0</div><div class="sl">Total</div></div>
+                    <div class="summary-stat"><div class="sv" id="sumSuccess">0</div><div class="sl">Berhasil</div></div>
+                    <div class="summary-stat"><div class="sv" id="sumFailed">0</div><div class="sl">Gagal</div></div>
+                </div>
+            </div>
+            <button class="btn btn-green dl-all-btn" id="downloadAllBtn">📦 Download Semua (.zip)</button>
+        </div>
+
+        <div class="footer">Semua proses berjalan 100% di browser. Tidak ada file yang di-upload ke server.</div>
+    </div>
+
+    <script>
+    // ============================================================
+    // SETUP
+    // ============================================================
+    const { PDFDocument, PDFName, PDFDict, PDFArray } = PDFLib;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    // ============================================================
+    // STATE
+    // ============================================================
+    let fileEntries = [];
+    let isProcessing = false;
+    let nextId = 0;
+    let currentTab = 'clean'; // clean | excel | word | edit
+
+    // Editor state
+    let editFile = null;
+    let editPdfDoc = null; // pdfjs doc
+    let editPdfLibDoc = null; // pdf-lib doc
+    let editPageNum = 1;
+    let editScale = 1.2;
+    let editAnnotations = {}; // { pageNum: [ { type: 'path', ... }, { type: 'text', ... } ] }
+
+    // DOM
+    const uploadArea  = document.getElementById('uploadArea');
+    const fileInput   = document.getElementById('fileInput');
+    const fileListSec = document.getElementById('fileListSection');
+    const fileListEl  = document.getElementById('fileList');
+    const countBadge  = document.getElementById('fileCountBadge');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const addMoreBtn  = document.getElementById('addMoreBtn');
+    const actionBtn   = document.getElementById('actionBtn');
+    const overallProg = document.getElementById('overallProgress');
+    const opBar       = document.getElementById('opBar');
+    const opText      = document.getElementById('opText');
+    const summarySec  = document.getElementById('summarySection');
+    const dlAllBtn    = document.getElementById('downloadAllBtn');
+    const errorMsg    = document.getElementById('errorMsg');
+
+    // Editor DOM
+    const editorSec   = document.getElementById('editorSection');
+    const edContainer = document.getElementById('edContainer');
+    const edColor     = document.getElementById('edColor');
+    const edSize      = document.getElementById('edSize');
+    let currentTool   = 'pen'; // pen | text
+    let editPagesData = []; // Array of canvas refs per page
+
+    // ============================================================
+    // TABS
+    // ============================================================
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const descs = { 
+        clean: document.getElementById('descClean'), 
+        excel: document.getElementById('descExcel'), 
+        word: document.getElementById('descWord'),
+        edit: document.getElementById('descEdit')
+    };
+
+    const tabConfig = {
+        clean: { label: '🧹 Bersihkan Semua PDF', btnClass: 'btn-blue' },
+        excel: { label: '📊 Konversi Semua ke Excel', btnClass: 'btn-green' },
+        word:  { label: '📝 Konversi Semua ke Word', btnClass: 'btn-purple' },
+        edit:  { label: '', btnClass: '' }
+    };
+
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (isProcessing) return;
+            currentTab = btn.dataset.tab;
+            tabBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            Object.values(descs).forEach(d => { if(d) d.classList.remove('show'); });
+            if (descs[currentTab]) descs[currentTab].classList.add('show');
+
+            // Reset results when switching tab
+            summarySec.classList.remove('show');
+            overallProg.classList.remove('show');
+            fileEntries.forEach(e => { e.status = 'pending'; e.result = null; e.progress = 0; });
+            
+            if (currentTab !== 'edit') {
+                closeEditor();
+            }
+
+            updateUI();
+        });
+    });
+
+    // ============================================================
+    // UTILITIES
+    // ============================================================
+    function fmt(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1048576).toFixed(2) + ' MB';
+    }
+
+    function showError(msg) {
+        errorMsg.textContent = msg;
+        errorMsg.classList.add('show');
+        setTimeout(() => errorMsg.classList.remove('show'), 5000);
+    }
+
+    function escapeHtml(s) {
+        return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ============================================================
+    // FILE MANAGEMENT
+    // ============================================================
+    function addFiles(files) {
+        if (currentTab === 'edit') {
+            if (files.length > 0) openEditor(files[0]);
+            return;
+        }
+
+        let added = 0;
+        for (const file of files) {
+            if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) continue;
+            if (file.size > 50 * 1048576) { showError(`"${file.name}" > 50 MB, dilewati.`); continue; }
+            if (fileEntries.some(e => e.file.name === file.name && e.file.size === file.size)) continue;
+            fileEntries.push({ id: nextId++, file, status: 'pending', result: null, progress: 0 });
+            added++;
+        }
+        if (added === 0 && files.length > 0) showError('Tidak ada file PDF baru.');
+        updateUI();
+    }
+
+    function removeFile(id) { fileEntries = fileEntries.filter(e => e.id !== id); updateUI(); }
+
+    function clearAll() {
+        fileEntries = []; fileInput.value = '';
+        summarySec.classList.remove('show'); overallProg.classList.remove('show');
+        updateUI();
+    }
+
+    function updateUI() {
+        if (currentTab === 'edit') {
+            fileListSec.classList.remove('show');
+            addMoreBtn.style.display = 'none';
+            actionBtn.style.display = 'none';
+            summarySec.classList.remove('show');
+            
+            uploadArea.style.display = editFile ? 'none' : '';
+            editorSec.classList.toggle('show', !!editFile);
+            return;
+        }
+
+        const has = fileEntries.length > 0;
+        fileListSec.classList.toggle('show', has);
+        addMoreBtn.style.display = has ? '' : 'none';
+        uploadArea.style.display = has ? 'none' : '';
+        actionBtn.style.display = '';
+        editorSec.classList.remove('show');
+        
+        countBadge.textContent = fileEntries.length + ' file';
+
+        const cfg = tabConfig[currentTab];
+        actionBtn.className = 'btn ' + cfg.btnClass;
+        actionBtn.innerHTML = isProcessing ? '⏳ Memproses...' : cfg.label;
+        actionBtn.disabled = !has || isProcessing || !fileEntries.some(e => e.status === 'pending');
+
+        renderList();
+    }
+
+    function renderList() {
+        fileListEl.innerHTML = '';
+        for (const e of fileEntries) {
+            const st = { pending:'Menunggu', cleaning:'Memproses...', done:'✓ Selesai', error:'✕ Gagal' };
+            const stCls = { pending:'pending', cleaning:'cleaning anim-pulse', done:'success', error:'err' };
+            const icon = e.status === 'done' ? '✅' : e.status === 'error' ? '❌' : '📄';
+
+            const div = document.createElement('div');
+            div.className = 'file-item' + (e.status === 'cleaning' ? ' processing' : '') + (e.status === 'done' ? ' done' : '') + (e.status === 'error' ? ' error' : '');
+            div.innerHTML = `
+                <div class="fi-icon">${icon}</div>
+                <div class="fi-details">
+                    <div class="fi-name" title="${e.file.name}">${e.file.name}</div>
+                    <div class="fi-meta">
+                        <span>${fmt(e.file.size)}</span><span>·</span>
+                        <span class="fi-status ${stCls[e.status]}">${st[e.status]}</span>
+                    </div>
+                    <div class="fi-progress"><div class="fi-progress-bar" style="width:${e.progress}%"></div></div>
+                </div>
+                <div class="fi-actions">
+                    <button class="fi-act-btn dl-btn" title="Download">⬇️</button>
+                    <button class="fi-act-btn rm-btn" title="Hapus">✕</button>
+                </div>`;
+            div.querySelector('.dl-btn').addEventListener('click', () => downloadSingle(e.id));
+            div.querySelector('.rm-btn').addEventListener('click', () => { if (!isProcessing) removeFile(e.id); });
+            fileListEl.appendChild(div);
+        }
+    }
+
+    // ============================================================
+    // PDF CLEANING (existing logic)
+    // ============================================================
+    async function cleanPdf(entry) {
+        const cleanedItems = [];
+        entry.status = 'cleaning'; entry.progress = 0; renderList();
+
+        const ab = await entry.file.arrayBuffer();
+        entry.progress = 10; renderList();
+
+        const doc = await PDFDocument.load(ab, { ignoreEncryption: true, updateMetadata: false });
+        entry.progress = 20; renderList();
+
+        // Flatten form to ensure data is permanently embedded as text in the content stream,
+        // preventing BPJS from seeing empty forms or crashing.
+        try {
+            const form = doc.getForm();
+            form.flatten();
+            cleanedItems.push('Form Flattened');
+        } catch (e) {
+            console.warn('Gagal flatten form:', e);
+        }
+
+        const cat = doc.catalog;
+        if (cat.has(PDFName.of('OpenAction')))  { cat.delete(PDFName.of('OpenAction'));  cleanedItems.push('OpenAction'); }
+        if (cat.has(PDFName.of('Names'))) {
+            const n = cat.lookup(PDFName.of('Names'));
+            if (n instanceof PDFDict) {
+                if (n.has(PDFName.of('JavaScript')))    { n.delete(PDFName.of('JavaScript'));    cleanedItems.push('JavaScript'); }
+                if (n.has(PDFName.of('EmbeddedFiles'))) { n.delete(PDFName.of('EmbeddedFiles')); cleanedItems.push('EmbeddedFiles'); }
+                // Remove empty Names dict to prevent crashes in strict BPJS parser
+                if (n.keys().length === 0) {
+                    cat.delete(PDFName.of('Names'));
+                }
+            }
+        }
+        if (cat.has(PDFName.of('AA'))) { cat.delete(PDFName.of('AA')); cleanedItems.push('AdditionalActions'); }
+        if (cat.has(PDFName.of('AcroForm'))) {
+            const af = cat.lookup(PDFName.of('AcroForm'));
+            if (af instanceof PDFDict && af.has(PDFName.of('XFA'))) { af.delete(PDFName.of('XFA')); cleanedItems.push('XFA'); }
+        }
+
+        entry.progress = 40; renderList();
+        const pages = doc.getPages();
+        let uriCount = 0;
+
+        for (let i = 0; i < pages.length; i++) {
+            const pd = pages[i].node;
+            if (pd.has(PDFName.of('AA'))) pd.delete(PDFName.of('AA'));
+
+            if (pd.has(PDFName.of('Annots'))) {
+                const annots = pd.lookup(PDFName.of('Annots'));
+                if (annots instanceof PDFArray) {
+                    const toRemove = [];
+                    for (let j = 0; j < annots.size(); j++) {
+                        const an = annots.lookup(j);
+                        if (an instanceof PDFDict) {
+                            const sub = an.get(PDFName.of('Subtype'));
+                            if (sub && sub.toString() === '/Link') { toRemove.push(j); uriCount++; continue; }
+                            if (an.has(PDFName.of('A'))) {
+                                const act = an.lookup(PDFName.of('A'));
+                                if (act instanceof PDFDict) {
+                                    const s = act.get(PDFName.of('S'));
+                                    const t = s ? s.toString() : '';
+                                    if (['/URI','/JavaScript','/Launch','/GoToR','/GoToE','/SubmitForm','/ImportData'].includes(t)) {
+                                        toRemove.push(j); if (t === '/URI') uriCount++; continue;
+                                    }
+                                }
+                            }
+                            if (an.has(PDFName.of('AA'))) an.delete(PDFName.of('AA'));
+                        }
+                    }
+                    for (let k = toRemove.length - 1; k >= 0; k--) annots.remove(toRemove[k]);
+                    
+                    // CRITICAL: Delete Annots array if empty. BPJS (iText/Java) parsers crash on empty `/Annots []`
+                    if (annots.size() === 0) {
+                        pd.delete(PDFName.of('Annots'));
+                    }
+                }
+            }
+            entry.progress = 40 + Math.round((i / pages.length) * 40);
+            renderList();
+        }
+
+        if (uriCount > 0) cleanedItems.push(`URI/Link (${uriCount})`);
+        entry.progress = 90; renderList();
+
+        // Save with object streams enabled to compress the PDF and keep file size small (prevents BPJS WAF Network Error due to size limits)
+        const bytes = await doc.save({ useObjectStreams: true, addDefaultPage: false, objectsPerTick: 50 });
+        entry.progress = 100;
+        return { bytes: new Uint8Array(bytes), ext: '.pdf', mime: 'application/pdf', cleanedItems };
+    }
+
+    // ============================================================
+    // PDF TEXT EXTRACTION (improved)
+    // ============================================================
+    async function extractPages(arrayBuffer) {
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const result = [];
+
+        for (let p = 1; p <= pdf.numPages; p++) {
+            const page = await pdf.getPage(p);
+            const vp = page.getViewport({ scale: 1.0 });
+            const tc = await page.getTextContent();
+
+            const items = [];
+            for (const it of tc.items) {
+                if (!it.str || !it.str.trim()) continue;
+                const scaleX = Math.abs(it.transform[0]) || Math.abs(it.transform[1]);
+                items.push({
+                    text: it.str.trim(),
+                    x: Math.round(it.transform[4] * 100) / 100,
+                    y: Math.round((vp.height - it.transform[5]) * 100) / 100,
+                    w: it.width || 0,
+                    h: it.height || scaleX,
+                    fontSize: Math.round(scaleX * 100) / 100,
+                });
+            }
+
+            result.push({ pageNum: p, items, width: vp.width, height: vp.height });
+        }
+        return result;
+    }
+
+    // Group items into rows using adaptive threshold based on font size
+    function groupRows(items) {
+        if (!items.length) return [];
+
+        // Calculate adaptive threshold: 60% of median font height
+        const heights = items.map(it => it.fontSize || it.h).filter(h => h > 0).sort((a, b) => a - b);
+        const median = heights.length ? heights[Math.floor(heights.length / 2)] : 10;
+        const threshold = Math.max(median * 0.6, 2);
+
+        const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+        const rows = [];
+        let row = [sorted[0]];
+        let rowY = sorted[0].y;
+
+        for (let i = 1; i < sorted.length; i++) {
+            // Use running average y for the row to handle slight vertical shifts
+            if (Math.abs(sorted[i].y - rowY) <= threshold) {
+                row.push(sorted[i]);
+                rowY = row.reduce((s, it) => s + it.y, 0) / row.length;
+            } else {
+                rows.push(row.sort((a, b) => a.x - b.x));
+                row = [sorted[i]];
+                rowY = sorted[i].y;
+            }
+        }
+        if (row.length) rows.push(row.sort((a, b) => a.x - b.x));
+        return rows;
+    }
+
+    // Split a single row into cells based on horizontal gaps
+    // Two-pass: first merge text fragments into words, then split into cells
+    function splitRowIntoCells(row) {
+        if (!row.length) return [];
+        if (row.length === 1) return [{ text: row[0].text, x: row[0].x, w: row[0].w || 0 }];
+
+        const avgFontSize = row.reduce((s, it) => s + it.fontSize, 0) / row.length || 10;
+        const charW = avgFontSize * 0.55;
+
+        // PASS 1: Merge adjacent fragments into words/phrases
+        // Gap < 1.2 char widths = same word
+        const words = [{ text: row[0].text, x: row[0].x, endX: row[0].x + (row[0].w || row[0].text.length * charW) }];
+
+        for (let i = 1; i < row.length; i++) {
+            const last = words[words.length - 1];
+            const gap = row[i].x - last.endX;
+            const itemEndX = row[i].x + (row[i].w || row[i].text.length * charW);
+
+            if (gap < charW * 1.5) {
+                // Same word — merge
+                last.text += (gap > charW * 0.2 ? ' ' : '') + row[i].text;
+                last.endX = Math.max(last.endX, itemEndX);
+            } else {
+                words.push({ text: row[i].text, x: row[i].x, endX: itemEndX });
+            }
+        }
+
+        if (words.length === 1) return [{ text: words[0].text, x: words[0].x, w: words[0].endX - words[0].x }];
+
+        // PASS 2: Split words into cells using significant gaps
+        // Only a gap > 3x char width or > 20px counts as a column separator
+        const minCellGap = Math.max(charW * 3, 20);
+
+        const cells = [];
+        let cellWords = [words[0]];
+
+        for (let i = 1; i < words.length; i++) {
+            const prev = cellWords[cellWords.length - 1];
+            const gap = words[i].x - prev.endX;
+
+            if (gap >= minCellGap) {
+                cells.push({
+                    text: cellWords.map(w => w.text).join(' '),
+                    x: cellWords[0].x,
+                    w: prev.endX - cellWords[0].x,
+                });
+                cellWords = [words[i]];
+            } else {
+                cellWords.push(words[i]);
+            }
+        }
+        const lastW = cellWords[cellWords.length - 1];
+        cells.push({
+            text: cellWords.map(w => w.text).join(' '),
+            x: cellWords[0].x,
+            w: lastW.endX - cellWords[0].x,
+        });
+
+        return cells;
+    }
+
+    // Detect column positions with adaptive tolerance + max column limit
+    function detectColumnPositions(allCellRows) {
+        const allX = [];
+        for (const cellRow of allCellRows) {
+            for (const cell of cellRow) allX.push(cell.x);
+        }
+        if (!allX.length) return [];
+
+        allX.sort((a, b) => a - b);
+
+        // Adaptive clustering: start with tolerance 20, increase if too many columns
+        let tolerance = 20;
+        let colPositions;
+
+        do {
+            const clusters = [];
+            let cluster = [allX[0]];
+
+            for (let i = 1; i < allX.length; i++) {
+                if (allX[i] - cluster[cluster.length - 1] < tolerance) {
+                    cluster.push(allX[i]);
+                } else {
+                    clusters.push(cluster);
+                    cluster = [allX[i]];
+                }
+            }
+            if (cluster.length) clusters.push(cluster);
+
+            colPositions = clusters.map(c => {
+                const s = [...c].sort((a, b) => a - b);
+                return s[Math.floor(s.length / 2)];
+            });
+
+            if (colPositions.length > 12) {
+                tolerance += 15;
+            } else {
+                break;
+            }
+        } while (tolerance < 120);
+
+        // Enforce minimum column width (40 points ≈ 0.5 inch)
+        const MIN_COL_WIDTH = 40;
+        const merged = [colPositions[0]];
+        for (let i = 1; i < colPositions.length; i++) {
+            if (colPositions[i] - merged[merged.length - 1] >= MIN_COL_WIDTH) {
+                merged.push(colPositions[i]);
+            }
+        }
+
+        return merged;
+    }
+
+    // Map cell rows to a uniform grid
+    function mapCellsToGrid(cellRows, colPositions) {
+        const grid = [];
+
+        for (const cellRow of cellRows) {
+            const row = new Array(colPositions.length).fill('');
+            for (const cell of cellRow) {
+                // Find closest column
+                let bestCol = 0, bestDist = Infinity;
+                for (let c = 0; c < colPositions.length; c++) {
+                    const d = Math.abs(cell.x - colPositions[c]);
+                    if (d < bestDist) { bestDist = d; bestCol = c; }
+                }
+                row[bestCol] = row[bestCol] ? row[bestCol] + ' ' + cell.text : cell.text;
+            }
+            grid.push(row);
+        }
+        return grid;
+    }
+
+    // ============================================================
+    // PDF → EXCEL (improved)
+    // ============================================================
+    async function pdfToExcel(entry) {
+        entry.status = 'cleaning'; entry.progress = 0; renderList();
+
+        const ab = await entry.file.arrayBuffer();
+        entry.progress = 15; renderList();
+
+        const pages = await extractPages(ab);
+        entry.progress = 50; renderList();
+
+        const wb = XLSX.utils.book_new();
+
+        for (let i = 0; i < pages.length; i++) {
+            const pg = pages[i];
+            const rows = groupRows(pg.items);
+
+            let sheetData;
+            if (rows.length === 0) {
+                sheetData = [['(Halaman kosong)']];
+            } else {
+                // Split each row into cells based on gaps
+                const cellRows = rows.map(r => splitRowIntoCells(r));
+
+                // Check if most rows have multiple cells (= table structure)
+                const multiCellCount = cellRows.filter(cr => cr.length > 1).length;
+                const isTable = multiCellCount > rows.length * 0.3;
+
+                if (isTable) {
+                    // Detect column positions and map to grid
+                    const colPositions = detectColumnPositions(cellRows);
+                    sheetData = mapCellsToGrid(cellRows, colPositions);
+                } else {
+                    // Single column layout — each row is one cell
+                    sheetData = cellRows.map(cr => [cr.map(c => c.text).join('    ')]);
+                }
+            }
+
+            const ws = XLSX.utils.aoa_to_sheet(sheetData);
+
+            // Auto-size columns
+            const maxCols = Math.max(...sheetData.map(r => r.length), 1);
+            ws['!cols'] = [];
+            for (let c = 0; c < maxCols; c++) {
+                let maxW = 8;
+                for (const row of sheetData) {
+                    if (row[c]) maxW = Math.max(maxW, String(row[c]).length);
+                }
+                ws['!cols'].push({ wch: Math.min(maxW + 2, 60) });
+            }
+
+            const sheetName = pages.length === 1 ? 'Data' : `Hal ${i + 1}`;
+            XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+            entry.progress = 50 + Math.round(((i + 1) / pages.length) * 45);
+            renderList();
+        }
+
+        const xlsxBytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        entry.progress = 100;
+        return { bytes: new Uint8Array(xlsxBytes), ext: '.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    }
+
+    // ============================================================
+    // PDF → WORD (improved)
+    // ============================================================
+    function buildDocxZip(bodyXml) {
+        const zip = new JSZip();
+
+        zip.file('[Content_Types].xml',
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+            '</Types>');
+
+        zip.file('_rels/.rels',
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+            '</Relationships>');
+
+        zip.file('word/_rels/document.xml.rels',
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '</Relationships>');
+
+        zip.file('word/document.xml',
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<w:body>' + bodyXml +
+            '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
+            '</w:body></w:document>');
+
+        return zip;
+    }
+
+    function escapeXml(s) {
+        return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+    }
+
+    function pagesToDocxXml(pages) {
+        let xml = '';
+
+        for (let p = 0; p < pages.length; p++) {
+            const pg = pages[p];
+            const rows = groupRows(pg.items);
+
+            if (rows.length === 0) {
+                xml += '<w:p><w:r><w:t> </w:t></w:r></w:p>';
+            } else {
+                const cellRows = rows.map(r => splitRowIntoCells(r));
+                const multiCellCount = cellRows.filter(cr => cr.length > 1).length;
+                const isTable = multiCellCount > rows.length * 0.3;
+
+                if (isTable) {
+                    const colPositions = detectColumnPositions(cellRows);
+                    const grid = mapCellsToGrid(cellRows, colPositions);
+                    const numCols = colPositions.length;
+                    const colW = Math.floor(9360 / numCols);
+
+                    xml += '<w:tbl>';
+                    xml += '<w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:tblBorders>' +
+                           '<w:top w:val="single" w:sz="4" w:space="0" w:color="999999"/>' +
+                           '<w:left w:val="single" w:sz="4" w:space="0" w:color="999999"/>' +
+                           '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="999999"/>' +
+                           '<w:right w:val="single" w:sz="4" w:space="0" w:color="999999"/>' +
+                           '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="999999"/>' +
+                           '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="999999"/>' +
+                           '</w:tblBorders></w:tblPr>';
+
+                    xml += '<w:tblGrid>';
+                    for (let c = 0; c < numCols; c++) xml += `<w:gridCol w:w="${colW}"/>`;
+                    xml += '</w:tblGrid>';
+
+                    for (const row of grid) {
+                        xml += '<w:tr>';
+                        for (let c = 0; c < numCols; c++) {
+                            const cellText = row[c] || '';
+                            xml += '<w:tc><w:tcPr><w:tcW w:w="' + colW + '" w:type="dxa"/></w:tcPr>';
+                            xml += '<w:p><w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/></w:rPr></w:pPr>';
+                            xml += '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/></w:rPr>';
+                            xml += '<w:t xml:space="preserve">' + escapeXml(cellText) + '</w:t></w:r></w:p></w:tc>';
+                        }
+                        xml += '</w:tr>';
+                    }
+                    xml += '</w:tbl>';
+                } else {
+                    // Render as paragraphs — join cells within each row with tab
+                    for (let ri = 0; ri < cellRows.length; ri++) {
+                        const cr = cellRows[ri];
+                        const text = cr.map(c => c.text).join('\t');
+                        const rawRow = rows[ri];
+                        const fontSize = rawRow && rawRow[0] ? Math.round(rawRow[0].fontSize * 2) : 20;
+                        const isBig = fontSize >= 28;
+
+                        xml += '<w:p><w:pPr><w:rPr>';
+                        xml += '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>';
+                        xml += '<w:sz w:val="' + fontSize + '"/>';
+                        if (isBig) xml += '<w:b/>';
+                        xml += '</w:rPr></w:pPr>';
+
+                        // Render each cell as a separate run with tab between them
+                        for (let ci = 0; ci < cr.length; ci++) {
+                            if (ci > 0) xml += '<w:r><w:tab/></w:r>';
+                            xml += '<w:r><w:rPr>';
+                            xml += '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>';
+                            xml += '<w:sz w:val="' + fontSize + '"/>';
+                            if (isBig) xml += '<w:b/>';
+                            xml += '</w:rPr><w:t xml:space="preserve">' + escapeXml(cr[ci].text) + '</w:t></w:r>';
+                        }
+                        xml += '</w:p>';
+                    }
+                }
+            }
+
+            // Page break (except last page)
+            if (p < pages.length - 1) {
+                xml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+            }
+        }
+
+        return xml;
+    }
+
+    async function pdfToWord(entry) {
+        entry.status = 'cleaning'; entry.progress = 0; renderList();
+
+        const ab = await entry.file.arrayBuffer();
+        entry.progress = 15; renderList();
+
+        const pages = await extractPages(ab);
+        entry.progress = 50; renderList();
+
+        const docxXml = pagesToDocxXml(pages);
+        entry.progress = 75; renderList();
+
+        const zip = buildDocxZip(docxXml);
+        const blob = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+        entry.progress = 100;
+
+        return { bytes: blob, ext: '.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+    }
+
+    // ============================================================
+    // PROCESS ALL
+    // ============================================================
+    async function processAll() {
+        if (isProcessing) return;
+        isProcessing = true;
+        summarySec.classList.remove('show');
+        overallProg.classList.add('show');
+        updateUI();
+
+        const pending = fileEntries.filter(e => e.status === 'pending');
+        let done = 0, ok = 0, fail = 0;
+
+        const processFn = currentTab === 'clean' ? cleanPdf : currentTab === 'excel' ? pdfToExcel : pdfToWord;
+
+        for (const entry of pending) {
+            opText.textContent = `Memproses ${done + 1}/${pending.length}: ${entry.file.name}`;
+            opBar.style.width = Math.round((done / pending.length) * 100) + '%';
+
+            try {
+                entry.result = await processFn(entry);
+                entry.status = 'done';
+                ok++;
+            } catch (err) {
+                console.error(err);
+                entry.status = 'error';
+                entry.error = err.message;
+                fail++;
+            }
+            done++;
+            renderList();
+        }
+
+        opBar.style.width = '100%';
+        opText.textContent = 'Selesai!';
+
+        document.getElementById('sumTotal').textContent = pending.length;
+        document.getElementById('sumSuccess').textContent = ok;
+        document.getElementById('sumFailed').textContent = fail;
+        const title = document.getElementById('summaryTitle');
+        title.innerHTML = fail === 0 ? '✅ Semua Berhasil!' : ok > 0 ? '⚠️ Sebagian Berhasil' : '❌ Gagal';
+
+        dlAllBtn.disabled = ok === 0;
+        // Dynamic label: single file = direct download, multiple = ZIP
+        if (ok === 1) {
+            dlAllBtn.innerHTML = '⬇️ Download File';
+        } else {
+            dlAllBtn.innerHTML = '📦 Download Semua (.zip)';
+        }
+        summarySec.classList.add('show');
+
+        isProcessing = false;
+        updateUI();
+        setTimeout(() => overallProg.classList.remove('show'), 1200);
+    }
+
+    // ============================================================
+    // DOWNLOAD
+    // ============================================================
+    function getOutName(originalName, ext) {
+        return originalName.replace(/\.pdf$/i, '') + ext;
+    }
+
+    function downloadSingle(id) {
+        const e = fileEntries.find(x => x.id === id);
+        if (!e || !e.result) return;
+        const blob = new Blob([e.result.bytes], { type: e.result.mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = currentTab === 'clean' ? e.file.name : getOutName(e.file.name, e.result.ext);
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    async function downloadAll() {
+        const doneEntries = fileEntries.filter(e => e.status === 'done' && e.result);
+        if (!doneEntries.length) return;
+
+        // Single file: download directly (no ZIP)
+        if (doneEntries.length === 1) {
+            downloadSingle(doneEntries[0].id);
+            return;
+        }
+
+        // Multiple files: create ZIP
+        dlAllBtn.disabled = true;
+        dlAllBtn.innerHTML = '⏳ Membuat ZIP...';
+
+        try {
+            const zip = new JSZip();
+            for (const e of doneEntries) {
+                const name = currentTab === 'clean' ? e.file.name : getOutName(e.file.name, e.result.ext);
+                zip.file(name, e.result.bytes);
+            }
+
+            const d = new Date();
+            const ds = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+            const labels = { clean: 'PDF_Clean_BPJS', excel: 'PDF_to_Excel', word: 'PDF_to_Word' };
+            const zipName = `${labels[currentTab]}_${ds}.zip`;
+
+            const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = zipName;
+            document.body.appendChild(a); a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            showError('Gagal membuat ZIP: ' + err.message);
+        }
+
+        dlAllBtn.disabled = false;
+        dlAllBtn.innerHTML = '📦 Download Semua (.zip)';
+    }
+
+    // ============================================================
+    // EDITOR
+    // ============================================================
+    async function openEditor(file) {
+        editFile = file;
+        editAnnotations = {};
+        editPagesData = [];
+        updateUI();
+        
+        edContainer.innerHTML = '<div style="color:#e2e8f0; margin: 40px auto; font-size: 16px; display:flex; flex-direction:column; align-items:center; gap:10px;">⏳ <span>Memuat dokumen PDF...</span><span style="font-size:12px; color:#94a3b8;">Mohon tunggu sebentar</span></div>';
+
+        try {
+            const ab = await file.arrayBuffer();
+            const abForPdfJs = ab.slice(0);
+            const abForPdfLib = ab.slice(0);
+
+            editPdfDoc = await pdfjsLib.getDocument({ data: abForPdfJs }).promise;
+            editPdfLibDoc = await PDFDocument.load(abForPdfLib, { ignoreEncryption: true });
+            
+            edContainer.innerHTML = '';
+            
+            let activePageNum = 1;
+
+            for (let p = 1; p <= editPdfDoc.numPages; p++) {
+                const row = document.createElement('div');
+                row.style.cssText = 'margin-bottom:20px; text-align:center;';
+
+                const wrapper = document.createElement('div');
+                wrapper.style.cssText = 'position:relative; display:inline-block; text-align:left;';
+                
+                const pdfCanvas = document.createElement('canvas');
+                const drawCanvas = document.createElement('canvas');
+                drawCanvas.style.cssText = 'position:absolute; top:0; left:0; cursor:crosshair; box-shadow:none;';
+                
+                wrapper.appendChild(pdfCanvas);
+                wrapper.appendChild(drawCanvas);
+                row.appendChild(wrapper);
+                edContainer.appendChild(row);
+                
+                editPagesData[p] = { drawCanvas, pdfCanvas, wrapper };
+                
+                setupDrawEvents(p, drawCanvas, wrapper, () => { activePageNum = p; });
+                
+                const page = await editPdfDoc.getPage(p);
+                const vp = page.getViewport({ scale: editScale });
+                pdfCanvas.width = vp.width;
+                pdfCanvas.height = vp.height;
+                drawCanvas.width = vp.width;
+                drawCanvas.height = vp.height;
+                const ctx = pdfCanvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+                // Create Text Layer for editing original text
+                const textContent = await page.getTextContent();
+                const textLayerDiv = document.createElement('div');
+                textLayerDiv.className = 'pdf-text-layer';
+                
+                for (const item of textContent.items) {
+                    if (!item.str.trim()) continue;
+                    
+                    const [x, y] = vp.convertToViewportPoint(item.transform[4], item.transform[5]);
+                    
+                    // PDF text matrices can be broken (e.g. scaleY is 0). Take the max of scaleX and scaleY for robust font size.
+                    const baseHeight = Math.max(Math.abs(item.transform[0]), Math.abs(item.transform[3]));
+                    const fontSize = baseHeight * vp.scale;
+                    const width = item.width * vp.scale;
+
+                    let fontFamily = 'Arial, sans-serif';
+                    if (textContent.styles && textContent.styles[item.fontName]) {
+                        const styleFont = (textContent.styles[item.fontName].fontFamily || '').toLowerCase();
+                        if (styleFont.includes('serif') || styleFont.includes('times')) fontFamily = "'Times New Roman', serif";
+                        else if (styleFont.includes('mono') || styleFont.includes('courier')) fontFamily = "'Courier New', monospace";
+                    }
+
+                    const div = document.createElement('div');
+                    div.className = 'text-layer-item';
+                    div.style.left = x + 'px';
+                    div.style.top = (y - fontSize) + 'px'; // Dashed box rests exactly on the baseline
+                    div.style.width = width + 'px';
+                    div.style.height = fontSize + 'px';
+                    div.style.fontFamily = fontFamily;
+                    div.innerText = item.str;
+
+                    div.onclick = () => {
+                        div.style.display = 'none';
+                        
+                        // Sample background color by picking the lightest color around the text
+                        const pdfCtx = pdfCanvas.getContext('2d', { willReadFrequently: true });
+                        const pts = [
+                            { px: Math.max(0, x - 4), py: Math.max(0, y - fontSize / 2) }, // left
+                            { px: Math.min(pdfCanvas.width - 1, x + width + 4), py: Math.max(0, y - fontSize / 2) }, // right
+                            { px: Math.min(pdfCanvas.width - 1, x + width / 2), py: Math.max(0, y - fontSize - 4) }, // top
+                            { px: Math.min(pdfCanvas.width - 1, x + width / 2), py: Math.min(pdfCanvas.height - 1, y + 4) }  // bottom
+                        ];
+
+                        let bestPixel = [255, 255, 255, 255];
+                        let maxLum = -1;
+
+                        for (const pt of pts) {
+                            const pixel = pdfCtx.getImageData(pt.px, pt.py, 1, 1).data;
+                            if (pixel[3] === 0) {
+                                bestPixel = [255, 255, 255, 255]; // transparent implies white
+                                break;
+                            }
+                            const lum = pixel[0] + pixel[1] + pixel[2];
+                            if (lum > maxLum) {
+                                maxLum = lum;
+                                bestPixel = pixel;
+                            }
+                        }
+                        
+                        const bgColorHex = bestPixel[3] === 0 ? '#ffffff' : rgbToHex(bestPixel[0], bestPixel[1], bestPixel[2]);
+                        
+                        // Create Whiteout rect that covers descenders but avoids borders
+                        const wOut = {
+                            type: 'rect',
+                            x: x,
+                            y: y - fontSize,
+                            w: width,
+                            h: fontSize * 1.25, // Extends 25% below baseline to erase commas/descenders
+                            color: bgColorHex
+                        };
+                        
+                        if (!editAnnotations[p]) editAnnotations[p] = [];
+                        editAnnotations[p].push(wOut);
+                        redrawAnnotations(p);
+                        
+                        // Create Floating Text Box (mathematically exact PDF coordinates)
+                        const tb = createTextAnnotation(wrapper, x, y - fontSize, '#000000', fontSize, fontFamily);
+                        tb.querySelector('.text-annot-content').innerText = item.str;
+                        
+                        // Also update the UI font dropdown to match
+                        document.getElementById('edFontFamily').value = fontFamily;
+                    };
+
+                    textLayerDiv.appendChild(div);
+                }
+                wrapper.appendChild(textLayerDiv);
+            }
+        } catch (err) {
+            console.error(err);
+            edContainer.innerHTML = `<div style="color:#ef4444; margin: 40px; font-size: 14px;">❌ Gagal memuat PDF: ${escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    function closeEditor() {
+        editFile = null;
+        editPdfDoc = null;
+        editPdfLibDoc = null;
+        editAnnotations = {};
+        editPagesData = [];
+        edContainer.innerHTML = '';
+        updateUI();
+    }
+
+    function redrawAnnotations(pageNum) {
+        if (!editPagesData[pageNum]) return;
+        const drawCanvas = editPagesData[pageNum].drawCanvas;
+        const ctx = drawCanvas.getContext('2d');
+        ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        
+        const annots = editAnnotations[pageNum] || [];
+        for (const a of annots) {
+            ctx.fillStyle = a.color;
+            ctx.strokeStyle = a.color;
+            
+            if (a.type === 'path') {
+                ctx.lineWidth = a.size;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(a.points[0].x, a.points[0].y);
+                for (let i = 1; i < a.points.length; i++) {
+                    ctx.lineTo(a.points[i].x, a.points[i].y);
+                }
+                ctx.stroke();
+            } else if (a.type === 'rect') {
+                ctx.fillStyle = a.color;
+                ctx.fillRect(a.x, a.y, a.w, a.h);
+            }
+        }
+    }
+
+    let lastFocusedText = null;
+
+    function createTextAnnotation(wrapper, x, y, color, size, font = 'Arial, sans-serif') {
+        const box = document.createElement('div');
+        box.className = 'text-annot-box';
+        box.style.left = x + 'px';
+        box.style.top = y + 'px'; 
+
+        const header = document.createElement('div');
+        header.className = 'text-annot-header';
+        header.innerHTML = `<span class="drag-btn" title="Geser">✥</span><span class="del-btn" title="Hapus">×</span>`;
+        
+        const content = document.createElement('div');
+        content.className = 'text-annot-content';
+        content.contentEditable = true;
+        content.setAttribute('spellcheck', 'false');
+        content.style.color = color;
+        content.style.fontSize = size + 'px';
+        content.style.fontFamily = font;
+        content.dataset.font = font;
+        
+        box.appendChild(header);
+        box.appendChild(content);
+        wrapper.appendChild(box);
+
+        header.querySelector('.del-btn').onclick = () => box.remove();
+        
+        const dragBtn = header.querySelector('.drag-btn');
+        dragBtn.onmousedown = (e) => {
+            e.preventDefault();
+            let startX = e.clientX, startY = e.clientY;
+            let startLeft = parseFloat(box.style.left);
+            let startTop = parseFloat(box.style.top);
+            
+            const onMove = (ev) => {
+                box.style.left = (startLeft + ev.clientX - startX) + 'px';
+                box.style.top = (startTop + ev.clientY - startY) + 'px';
+            };
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        };
+
+        content.addEventListener('focus', () => {
+            lastFocusedText = content;
+            document.getElementById('edFontFamily').value = content.dataset.font || 'Arial, sans-serif';
+            // update color picker if it's hex compatible
+            // (Skipped setting color picker value for brevity, as rgb-to-hex parsing is needed)
+        });
+
+        content.addEventListener('blur', () => {
+            if (!content.innerText.trim()) box.remove();
+        });
+
+        setTimeout(() => content.focus(), 10);
+        return box;
+    }
+
+    let isDrawing = false;
+    let currentPath = null;
+
+    function setupDrawEvents(pageNum, drawCanvas, wrapper, setActivePage) {
+        drawCanvas.addEventListener('mousedown', e => {
+            if (currentTool === 'pen' || currentTool === 'eraser') {
+                setActivePage();
+                isDrawing = true;
+                const rect = drawCanvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                currentPath = {
+                    type: 'path',
+                    color: currentTool === 'eraser' ? '#ffffff' : edColor.value,
+                    size: currentTool === 'eraser' ? parseInt(edSize.value) * 3 : parseInt(edSize.value),
+                    points: [{x, y}]
+                };
+                
+                if (!editAnnotations[pageNum]) editAnnotations[pageNum] = [];
+                editAnnotations[pageNum].push(currentPath);
+            }
+        });
+
+        drawCanvas.addEventListener('click', e => {
+            if (currentTool === 'text') {
+                setActivePage();
+                const rect = drawCanvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                const size = parseInt(edSize.value) * 6;
+                const font = document.getElementById('edFontFamily').value;
+                createTextAnnotation(wrapper, x, y, edColor.value, size, font);
+            }
+        });
+
+        drawCanvas.addEventListener('mousemove', e => {
+            if (!isDrawing || (currentTool !== 'pen' && currentTool !== 'eraser') || !currentPath) return;
+            const rect = drawCanvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            currentPath.points.push({x, y});
+            redrawAnnotations(pageNum);
+        });
+
+        drawCanvas.addEventListener('mouseup', () => { isDrawing = false; });
+        drawCanvas.addEventListener('mouseleave', () => { isDrawing = false; });
+    }
+
+    // Toolbar logic
+    function updateToolbarBtn(activeId) {
+        ['edPenBtn', 'edTextBtn', 'edEraserBtn', 'edEditOrigBtn'].forEach(id => {
+            document.getElementById(id).classList.toggle('active', id === activeId);
+        });
+        
+        document.querySelectorAll('.pdf-text-layer').forEach(layer => {
+            layer.classList.toggle('active', activeId === 'edEditOrigBtn');
+        });
+        
+        edContainer.querySelectorAll('canvas:nth-child(2)').forEach(c => {
+            if(activeId === 'edPenBtn' || activeId === 'edEraserBtn') c.style.cursor = 'crosshair';
+            else if(activeId === 'edTextBtn') c.style.cursor = 'text';
+            else c.style.cursor = 'default';
+        });
+    }
+
+    document.getElementById('edPenBtn').addEventListener('click', () => { currentTool = 'pen'; updateToolbarBtn('edPenBtn'); });
+    document.getElementById('edTextBtn').addEventListener('click', () => { currentTool = 'text'; updateToolbarBtn('edTextBtn'); });
+    document.getElementById('edEraserBtn').addEventListener('click', () => { currentTool = 'eraser'; updateToolbarBtn('edEraserBtn'); });
+    document.getElementById('edEditOrigBtn').addEventListener('click', () => { currentTool = 'edit_orig'; updateToolbarBtn('edEditOrigBtn'); });
+    
+    document.getElementById('edColor').addEventListener('input', (e) => {
+        if (lastFocusedText) {
+            lastFocusedText.style.color = e.target.value;
+        }
+    });
+
+    document.getElementById('edFontFamily').addEventListener('change', (e) => {
+        if (lastFocusedText) {
+            lastFocusedText.style.fontFamily = e.target.value;
+            lastFocusedText.dataset.font = e.target.value;
+            lastFocusedText.focus();
+        }
+    });
+
+    document.getElementById('edClearBtn').addEventListener('click', () => { 
+        editAnnotations = {}; 
+        for (let p = 1; p <= editPdfDoc.numPages; p++) redrawAnnotations(p);
+        edContainer.querySelectorAll('.text-annot-box').forEach(b => b.remove());
+        // Show all original text back
+        edContainer.querySelectorAll('.text-layer-item').forEach(t => t.style.display = 'block');
+    });
+    document.getElementById('edCloseBtn').addEventListener('click', closeEditor);
+
+    // Save Logic
+    document.getElementById('edSaveBtn').addEventListener('click', async () => {
+        if (!editPdfLibDoc) return;
+        const btn = document.getElementById('edSaveBtn');
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Menyimpan...';
+        
+        try {
+            const fontHelvetica = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+            const fontTimes = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.TimesRoman);
+            const fontCourier = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.Courier);
+
+            const pages = editPdfLibDoc.getPages();
+            
+            for (let i = 0; i < pages.length; i++) {
+                const pageNum = i + 1;
+                const page = pages[i];
+                const { width, height } = page.getSize();
+                
+                if (!editPagesData[pageNum]) continue;
+                
+                const wrapper = editPagesData[pageNum].wrapper;
+                const pdfCanvas = editPagesData[pageNum].pdfCanvas;
+                const scaleX = width / pdfCanvas.width;
+                const scaleY = height / pdfCanvas.height;
+                
+                // 1. Draw paths (pen, eraser, whiteout rects)
+                const annots = editAnnotations[pageNum] || [];
+                for (const a of annots) {
+                    if (a.type === 'path' && a.points.length > 1) {
+                        const rgbColor = PDFLib.rgb(...hexToRgb(a.color));
+                        for (let p = 0; p < a.points.length - 1; p++) {
+                            const pt1 = a.points[p];
+                            const pt2 = a.points[p+1];
+                            page.drawLine({
+                                start: { x: pt1.x * scaleX, y: height - (pt1.y * scaleY) },
+                                end: { x: pt2.x * scaleX, y: height - (pt2.y * scaleY) },
+                                thickness: a.size * scaleX,
+                                color: rgbColor,
+                                opacity: 1
+                            });
+                        }
+                    } else if (a.type === 'rect') {
+                        const rgbColor = PDFLib.rgb(...hexToRgb(a.color));
+                        page.drawRectangle({
+                            x: a.x * scaleX,
+                            y: height - ((a.y + a.h) * scaleY),
+                            width: a.w * scaleX,
+                            height: a.h * scaleY,
+                            color: rgbColor
+                        });
+                    }
+                }
+                
+                // 2. Draw text from floating DOM elements
+                const textBoxes = wrapper.querySelectorAll('.text-annot-box');
+                for (const box of textBoxes) {
+                    const content = box.querySelector('.text-annot-content');
+                    if (!content || !content.innerText.trim()) continue;
+                    
+                    const left = parseFloat(box.style.left);
+                    const top = parseFloat(box.style.top);
+                    const color = content.style.color;
+                    const sizePx = parseFloat(content.style.fontSize);
+                    
+                    let rgb = [0,0,0];
+                    if (color.startsWith('rgb')) {
+                        const m = color.match(/\d+/g);
+                        if (m) rgb = [m[0]/255, m[1]/255, m[2]/255];
+                    } else if (color.startsWith('#')) {
+                        rgb = hexToRgb(color);
+                    }
+                    
+                    const fontStr = (content.dataset.font || content.style.fontFamily || '').toLowerCase();
+                    let pdfFont = fontHelvetica;
+                    if (fontStr.includes('serif') || fontStr.includes('times')) {
+                        pdfFont = fontTimes;
+                    } else if (fontStr.includes('mono') || fontStr.includes('courier')) {
+                        pdfFont = fontCourier;
+                    }
+
+                    const textLines = content.innerText.split('\n');
+                    let currentY = top + sizePx; // mathematically exact baseline
+
+                    for (const line of textLines) {
+                        page.drawText(line, {
+                            x: left * scaleX,
+                            y: height - (currentY * scaleY),
+                            size: sizePx * scaleY,
+                            color: PDFLib.rgb(...rgb),
+                            font: pdfFont
+                        });
+                        currentY += sizePx;
+                    }
+                }
+            }
+            
+            const bytes = await editPdfLibDoc.save();
+            const blob = new Blob([bytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = getOutName(editFile.name, '_edited.pdf');
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+        } catch (err) {
+            showError("Gagal menyimpan PDF: " + err.message);
+        }
+        
+        btn.disabled = false;
+        btn.innerHTML = '💾 Simpan PDF';
+    });
+
+    function hexToRgb(hex) {
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        return result ? [
+            parseInt(result[1], 16)/255,
+            parseInt(result[2], 16)/255,
+            parseInt(result[3], 16)/255
+        ] : [0, 0, 0];
+    }
+
+    function rgbToHex(r, g, b) {
+        return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
+    }
+
+    // ============================================================
+    // EVENT LISTENERS
+    // ============================================================
+    uploadArea.addEventListener('click', () => fileInput.click());
+    addMoreBtn.addEventListener('click', () => fileInput.click());
+
+    uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+    uploadArea.addEventListener('drop', e => { e.preventDefault(); uploadArea.classList.remove('dragover'); addFiles(e.dataTransfer.files); });
+
+    document.querySelector('.container').addEventListener('dragover', e => e.preventDefault());
+    document.querySelector('.container').addEventListener('drop', e => { e.preventDefault(); if (fileEntries.length > 0) addFiles(e.dataTransfer.files); });
+
+    fileInput.addEventListener('change', e => { addFiles(e.target.files); fileInput.value = ''; });
+    clearAllBtn.addEventListener('click', clearAll);
+    actionBtn.addEventListener('click', processAll);
+    dlAllBtn.addEventListener('click', downloadAll);
+    </script>
+</body>
+</html>
