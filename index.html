@@ -1278,16 +1278,26 @@
                     
                     const [x, y] = vp.convertToViewportPoint(item.transform[4], item.transform[5]);
                     
-                    // PDF text matrices can be broken (e.g. scaleY is 0). Take the max of scaleX and scaleY for robust font size.
-                    const baseHeight = Math.max(Math.abs(item.transform[0]), Math.abs(item.transform[3]));
+                    // PDF text matrices can stretch text (scaleX > scaleY). The true height is scaleY (transform[3]).
+                    // If scaleY is broken (0), we fallback to scaleX.
+                    let baseHeight = Math.abs(item.transform[3]);
+                    if (baseHeight < 0.1) {
+                        baseHeight = Math.abs(item.transform[0]);
+                    }
+                    
                     const fontSize = baseHeight * vp.scale;
                     const width = item.width * vp.scale;
 
                     let fontFamily = 'Arial, sans-serif';
+                    let isBold = false;
                     if (textContent.styles && textContent.styles[item.fontName]) {
                         const styleFont = (textContent.styles[item.fontName].fontFamily || '').toLowerCase();
                         if (styleFont.includes('serif') || styleFont.includes('times')) fontFamily = "'Times New Roman', serif";
                         else if (styleFont.includes('mono') || styleFont.includes('courier')) fontFamily = "'Courier New', monospace";
+                        
+                        if (item.fontName.toLowerCase().includes('bold') || styleFont.includes('bold')) {
+                            isBold = true;
+                        }
                     }
 
                     const div = document.createElement('div');
@@ -1297,6 +1307,7 @@
                     div.style.width = width + 'px';
                     div.style.height = fontSize + 'px';
                     div.style.fontFamily = fontFamily;
+                    if (isBold) div.style.fontWeight = 'bold';
                     div.innerText = item.str;
 
                     div.onclick = () => {
@@ -1345,6 +1356,10 @@
                         
                         // Create Floating Text Box (mathematically exact PDF coordinates)
                         const tb = createTextAnnotation(wrapper, x, y - fontSize, '#000000', fontSize, fontFamily);
+                        if (isBold) {
+                            tb.querySelector('.text-annot-content').style.fontWeight = 'bold';
+                            tb.querySelector('.text-annot-content').dataset.bold = 'true';
+                        }
                         tb.querySelector('.text-annot-content').innerText = item.str;
                         
                         // Also update the UI font dropdown to match
@@ -1563,8 +1578,11 @@
         
         try {
             const fontHelvetica = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+            const fontHelveticaBold = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
             const fontTimes = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.TimesRoman);
+            const fontTimesBold = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.TimesRomanBold);
             const fontCourier = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.Courier);
+            const fontCourierBold = await editPdfLibDoc.embedFont(PDFLib.StandardFonts.CourierBold);
 
             const pages = editPdfLibDoc.getPages();
             
@@ -1627,12 +1645,15 @@
                         rgb = hexToRgb(color);
                     }
                     
+                    const fw = content.style.fontWeight;
+                    const isBold = fw === 'bold' || fw === '700' || fw === '800' || fw === '900' || content.dataset.bold === 'true';
+                    
                     const fontStr = (content.dataset.font || content.style.fontFamily || '').toLowerCase();
-                    let pdfFont = fontHelvetica;
+                    let pdfFont = isBold ? fontHelveticaBold : fontHelvetica;
                     if (fontStr.includes('serif') || fontStr.includes('times')) {
-                        pdfFont = fontTimes;
+                        pdfFont = isBold ? fontTimesBold : fontTimes;
                     } else if (fontStr.includes('mono') || fontStr.includes('courier')) {
-                        pdfFont = fontCourier;
+                        pdfFont = isBold ? fontCourierBold : fontCourier;
                     }
 
                     const textLines = content.innerText.split('\n');
